@@ -1,0 +1,2 @@
+semgrep==1.188.0
+pytest>=8

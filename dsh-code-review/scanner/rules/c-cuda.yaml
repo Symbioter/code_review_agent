@@ -1,0 +1,34 @@
+rules:
+  - id: c-unbounded-copy
+    languages: [c, cpp]
+    severity: ERROR
+    message: Copy without a size limit can overflow the destination buffer. Use snprintf or a bounded copy.
+    pattern-either:
+      - pattern: strcpy(...)
+      - pattern: strcat(...)
+      - pattern: sprintf(...)
+  - id: c-format-string
+    languages: [c, cpp]
+    severity: ERROR
+    message: Non-literal format string. Use printf("%s", x).
+    patterns:
+      - pattern: printf($FMT, ...)
+      - pattern-not: printf("...", ...)
+  - id: c-system-non-literal
+    languages: [c, cpp]
+    severity: ERROR
+    message: system() with a non-literal command allows command injection.
+    patterns:
+      - pattern: system($CMD)
+      - pattern-not: system("...")
+  - id: cuda-unchecked-call
+    languages: [cpp]
+    severity: WARNING
+    message: CUDA runtime call whose error code is ignored.
+    patterns:
+      - pattern-either:
+          - pattern: cudaMalloc(...);
+          - pattern: cudaMemcpy(...);
+      - pattern-not-inside: $T $E = $CALL;
+      - pattern-not-inside: $E = $CALL;
+      - pattern-not-inside: if (<... $CALL ...>) $S;

@@ -1,0 +1,43 @@
+# secrets and local configuration
+.env
+*.key
+.dsh-home/
+.claude/
+
+# environments, caches, generated files
+venv/
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+graphify-out/
+.graphifyignore
+dsh-code-review/demo/work*/
+
+# archives, lock files, videos and render output
+_archive/
+*.zip
+*.pack
+*.lock
+*.mp4
+renders/
+render-output/
+
+# third-party code (Semgrep is installed with pip)
+vendor/
+semgrep-mcp/
+
+# answer key and hidden tests of the library demo
+dsh-code-review/demo/library/secret/
+dsh-code-review/demo/library/lock.py
+
+# old prototype and local-only notes, not part of the published project
+prototype/
+samples/
+.agents/
+docs/demo-script.md
+
+# OS files
+Thumbs.db
+desktop.ini
+.DS_Store

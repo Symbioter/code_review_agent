@@ -1,0 +1,26 @@
+rules:
+  - id: py-eval-non-literal
+    languages: [python]
+    severity: ERROR
+    message: eval() on a non-literal value can execute arbitrary code.
+    patterns:
+      - pattern: eval($X, ...)
+      - pattern-not: eval("...", ...)
+  - id: py-yaml-unsafe-load
+    languages: [python]
+    severity: ERROR
+    message: yaml.load() without a safe Loader can construct arbitrary objects. Use yaml.safe_load().
+    patterns:
+      - pattern: yaml.load(...)
+      - pattern-not: yaml.load(..., Loader=yaml.SafeLoader)
+      - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader)
+      - pattern-not: yaml.load(..., yaml.SafeLoader)
+  - id: py-sql-string-building
+    languages: [python]
+    severity: ERROR
+    message: SQL query built from a string. Use query parameters.
+    pattern-either:
+      - pattern: $C.execute(f"...", ...)
+      - pattern: $C.execute("..." + $X, ...)
+      - pattern: $C.execute("..." % $X, ...)
+      - pattern: $C.execute("...".format(...), ...)
