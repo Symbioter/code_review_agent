@@ -121,3 +121,14 @@ def test_compiler_outside_path_still_runs(tmp_path):
                        env={**os.environ, "PATH": keep})
     assert "PASS  c-syntax" in p.stdout or "no compiler found" in p.stdout, p.stdout
     assert "FAIL  c-syntax" not in p.stdout, p.stdout
+
+
+@pytest.mark.skipif(not verify.find_compiler(False), reason="no gcc/clang here")
+def test_errors_do_not_quote_files_outside_the_workspace(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (tmp_path / "private.h").write_text("PRIVATE_MARKER_TEXT nonsense here;\n")
+    (work / "bad.c").write_text(f'#include "{(tmp_path / "private.h").as_posix()}"\nint x;\n')
+    code, out, _ = run(work, "bad.c")
+    assert "FAIL  c-syntax" in out and "bad.c" in out
+    assert "PRIVATE_MARKER_TEXT" not in out, out

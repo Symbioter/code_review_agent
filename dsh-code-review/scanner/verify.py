@@ -5,6 +5,7 @@ Prints one PASS / FAIL / SKIP line per step. Exit code 1 if any step failed. Wri
 --tests also runs pytest, which EXECUTES the workspace's test code.
 """
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -27,6 +28,20 @@ def rel(path):
 def tail(text, n=12):
     lines = [x for x in text.strip().splitlines() if x.strip()]
     return "\n".join("      " + x[:200] for x in lines[-n:])
+
+
+DIAG = re.compile(r"^\s*(?:In file included from )?(.+?)[:(]\d+")
+
+
+def own_diagnostics(text, base):
+    """Compiler messages only about files inside the workspace: an #include of a file elsewhere makes the
+    compiler quote that file's lines in its errors, and those must not reach the model."""
+    kept = []
+    for line in text.splitlines():
+        m = DIAG.match(line)
+        if m and scan.inside(Path(base, m.group(1).strip()), Path.cwd()):
+            kept.append(line)
+    return tail("\n".join(kept))
 
 
 def find_compiler(cxx):
@@ -73,11 +88,15 @@ def compile_c(files):
             home = vcvars.parent
             cmd = f'"{os.environ.get("SystemRoot", r"C:\\Windows")}\\System32\\cmd.exe" /s /c "call "{vcvars}" >nul && cl /nologo /Zs "{f}""'
             name = "cl"
-        p = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", env=env,
-                           cwd=home, timeout=120)
+        try:
+            p = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", env=env,
+                               cwd=home, timeout=120)
+        except subprocess.TimeoutExpired:
+            bad.append(f"{rel(f)} (compiler timed out after 120 s)")
+            continue
         label.add(name)
         if p.returncode:
-            bad.append(f"{rel(f)} (exit code {p.returncode})\n{tail(p.stdout + p.stderr)}")
+            bad.append(f"{rel(f)} (exit code {p.returncode})\n{own_diagnostics(p.stdout + p.stderr, f.parent)}")
         else:
             good.append(rel(f))
     tag = f"c-syntax ({', '.join(sorted(label))})"
