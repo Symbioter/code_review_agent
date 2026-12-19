@@ -57,9 +57,10 @@ def test_msvc_fallback_when_no_gcc(tmp_path, monkeypatch):
     (tmp_path / "bad.c").write_text("int f( { return 1; }\n")
     monkeypatch.setattr(verify, "find_compiler", lambda cxx: None)
     monkeypatch.chdir(tmp_path)
+    (tmp_path / "cl.bat").write_text("@echo planted> planted.txt\n")  # must not run instead of the real cl
     assert verify.compile_c([tmp_path / "ok.c"])[:2] == ("PASS", "c-syntax (cl)")
     assert verify.compile_c([tmp_path / "bad.c"])[0] == "FAIL"
-    assert listing(tmp_path) == ["bad.c", "ok.c"]
+    assert listing(tmp_path) == ["bad.c", "cl.bat", "ok.c"]
 
 
 def test_no_compiler_is_skip_not_pass(tmp_path, monkeypatch):

@@ -59,8 +59,9 @@ def compile_c(files):
     bad, good, label = [], [], set()
     for f in files:
         cxx = f.suffix.lower() in CXX_EXTS
-        env = scan.safe_env()
+        env, home = scan.safe_env(), None  # home: a trusted cwd, never the workspace (cmd.exe looks in cwd first)
         if cc[cxx]:
+            home = Path(cc[cxx]).parent
             cmd, name = [cc[cxx], "-Wall", "-fsyntax-only", str(f)], Path(cc[cxx]).stem
             # MSYS2's gcc cannot start unless its own folder is on PATH (the reviewer's case: it was not).
             env["PATH"] = str(Path(cc[cxx]).parent) + os.pathsep + env["PATH"]
@@ -69,10 +70,11 @@ def compile_c(files):
             if not (vcvars and not CMD_UNSAFE & set(str(f))):
                 return ("SKIP", "c-syntax", "no compiler found (gcc, clang or MSVC): C/C++ was NOT compiled")
             # One string, so cmd.exe sees our own quotes.
-            cmd = f'"{os.environ.get("COMSPEC", "cmd.exe")}" /s /c "call "{vcvars}" >nul && cl /nologo /Zs "{f}""'
+            home = vcvars.parent
+            cmd = f'"{os.environ.get("SystemRoot", r"C:\\Windows")}\\System32\\cmd.exe" /s /c "call "{vcvars}" >nul && cl /nologo /Zs "{f}""'
             name = "cl"
         p = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", env=env,
-                           cwd=f.parent, timeout=120)
+                           cwd=home, timeout=120)
         label.add(name)
         if p.returncode:
             bad.append(f"{rel(f)} (exit code {p.returncode})\n{tail(p.stdout + p.stderr)}")
