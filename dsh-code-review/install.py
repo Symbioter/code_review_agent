@@ -1,6 +1,9 @@
 """Install the code review plugin and skill into DSH. It never touches API keys or credentials.
 
-Usage: python install.py [--profile desktop|web] [--dsh-home DIR]
+Usage: python install.py [--profile desktop|web] [--dsh-home DIR] [--auto-verify on|off]
+
+--auto-verify on  lets the compile check and rescan (code_verify without tests) run without asking.
+                  Default: off. Editing files and running tests always ask.
 """
 import argparse
 import json
@@ -38,6 +41,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--profile", default="desktop", help="desktop (DSH app) or web (dsh web)")
     ap.add_argument("--dsh-home", default=os.environ.get("DSH_HOME") or str(Path.home() / ".dsh"))
+    ap.add_argument("--auto-verify", choices=("on", "off"), help="skip the prompt for the compile check and rescan (default off)")
     args = ap.parse_args()
     if sys.version_info < (3, 10):
         sys.exit("Python 3.10 or newer is needed")
@@ -63,12 +67,15 @@ def main():
                     "-r", str(dest / "scanner" / "requirements.txt")], check=True)
 
     print("[3/5] install skill")
-    call = f'& "{python.as_posix()}"' if os.name == "nt" else f'"{python.as_posix()}"'
     skill = home / "skills" / "review-repair" / "SKILL.md"
     skill.parent.mkdir(parents=True, exist_ok=True)
-    skill.write_text((PACKAGE / "skill" / "SKILL.md").read_text(encoding="utf-8").replace("{{PYTHON}}", call),
-                     encoding="utf-8")
+    skill.write_text((PACKAGE / "skill" / "SKILL.md").read_text(encoding="utf-8"), encoding="utf-8")
 
+    config = dest / "config.json"
+    if args.auto_verify:
+        config.write_text(json.dumps({"autoVerify": args.auto_verify == "on"}) + "\n", encoding="utf-8")
+    state = json.loads(config.read_text(encoding="utf-8")).get("autoVerify") if config.is_file() else False
+    print(f"      auto-approve of verification: {'ON' if state is True else 'off'} (change with --auto-verify on|off)")
     print(f"[4/5] register plugin in {patch}")
     add_plugin(patch, dest / "plugin" / "index.mjs")
 
@@ -78,9 +85,14 @@ def main():
         p = subprocess.run([str(python), "-I", str(dest / "scanner" / "scan.py"), "bad.py"], cwd=tmp,
                            capture_output=True, encoding="utf-8")
         ok = p.returncode == 0 and any(f["rule"] == "py-eval-non-literal" for f in json.loads(p.stdout)["findings"])
+        v = subprocess.run([str(python), "-I", str(dest / "scanner" / "verify.py"), "bad.py"], cwd=tmp,
+                           capture_output=True, encoding="utf-8")
     if not ok:
         sys.exit(f"FAILED: scan does not work (internet needed for Semgrep rules).\n{p.stderr[-2000:]}")
     print("  OK  Semgrep scan finds a planted eval()")
+    if v.returncode != 1 or "RESULT: FAIL" not in v.stdout or "py-eval-non-literal" not in v.stdout:
+        sys.exit(f"FAILED: verify.py does not work.\n{v.stdout}{v.stderr[-2000:]}")
+    print("  OK  verify.py runs (compile check + rescan)")
     subprocess.run([str(python), "-m", "pytest", "--version"], check=True, capture_output=True)
     print("  OK  pytest installed")
     node = shutil.which("node")

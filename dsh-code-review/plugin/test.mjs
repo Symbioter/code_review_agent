@@ -1,19 +1,21 @@
 // Self-check, run on the installed copy (install.py does it when Node is available).
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply, scanDiff } from './index.mjs'
 
 let work = mkdtempSync(join(tmpdir(), 'review-'))
 writeFileSync(join(work, 'bad.py'), 'def f(x):\n    return eval(x)\n')
-let hook, tool
+let hook
+const tools = {}
 apply({
-  tools: { register: (t) => { tool = t } },
+  tools: { register: (t) => { tools[t.name] = t } },
   workingDirectory: { get: () => work },
   on: (event, fn) => { assert.equal(event, 'tools/pre-execute'); hook = fn },
 })
+const tool = tools.code_scan
 const run = (name, args = {}, upstream = { kind: 'allow' }) => hook({ name, arguments: args }, async () => upstream)
 const exec = { agent: { session: {} } }
 
@@ -31,6 +33,32 @@ writeFileSync(join(work, 'quiet.py'), 'def f(x):\n    return eval(x)  # nosemgre
 assert.ok(JSON.parse(await tool.execute({ path: 'quiet.py' }, exec)).findings.length, 'nosemgrep must not hide findings')
 await assert.rejects(async () => tool.execute({ path: '..' }, exec), /outside the workspace/)
 await assert.rejects(async () => tool.execute({ path: 'no-such.py' }, exec), /ENOENT/)
+// code_verify: asks by default; the opt-in skips the prompt only without tests; edits never skip it
+const cfg = join(work, 'cfg.json')
+process.env.CODE_REVIEW_CONFIG = cfg
+const verifying = (args, upstream) => run('code_verify', args, upstream)
+assert.equal((await verifying({ files: ['bad.py'] })).kind, 'ask', 'off by default')
+assert.match((await verifying({ files: ['bad.py'] })).reason, /Tidak mengubah file/)
+writeFileSync(cfg, '{"autoVerify": true}')
+assert.equal((await verifying({ files: ['bad.py'] })).kind, 'allow', 'opted in')
+const withTests = await verifying({ files: ['bad.py'], tests: true })
+assert.equal(withTests.kind, 'ask', 'tests run workspace code: always ask')
+assert.match(withTests.reason, /JALANKAN TEST/)
+for (const name of ['edit', 'write', 'pwsh', 'bash']) assert.equal((await run(name)).kind, 'ask', `${name} with opt-in`)
+assert.equal((await verifying({ files: ['bad.py'] }, { kind: 'deny', reason: 'x' })).kind, 'deny')
+for (const bad of ['{"autoVerify": "yes"}', 'not json', '']) {
+  writeFileSync(cfg, bad)
+  assert.equal((await verifying({ files: ['bad.py'] })).kind, 'ask', `config ${bad}`)
+}
+const before = readdirSync(work).sort()
+const verified = await tools.code_verify.execute({ files: ['bad.py'] }, exec) // real run, needs network
+assert.match(verified, /PASS\s+python-syntax/)
+assert.match(verified, /FAIL\s+rescan/)
+assert.match(verified, /RESULT: FAIL/)
+assert.deepEqual(readdirSync(work).sort(), before, 'code_verify must not write into the workspace')
+await assert.rejects(tools.code_verify.execute({ files: ['..'] }, exec), /outside the workspace/)
+await assert.rejects(tools.code_verify.execute({ files: ['--tests'] }, exec), /give files/)
+await assert.rejects(tools.code_verify.execute({ files: [] }, exec), /give files/)
 const report = JSON.parse(await tool.execute({ path: 'bad.py' }, exec)) // real scan, needs network
 assert.ok(report.findings.some((f) => f.rule === 'py-eval-non-literal'), JSON.stringify(report))
 // diff mode: one old problem, one newly committed, and a caller in another file

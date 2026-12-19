@@ -10,7 +10,7 @@
 
 - **Semgrep + 大模型**:Semgrep 做规则扫描,大模型阅读代码,补充规则发现不了的问题。
 - **人工审批**:每次修改文件或运行命令前都弹出确认(Allow / Reject)。扫描是只读的,不需要确认。
-- **修复和验证**:逐个打补丁,然后做编译检查、运行测试(如果有)、重新扫描。
+- **修复和验证**:逐个打补丁,然后用一次 `code_verify` 完成编译检查、运行测试(如果有)、重新扫描,只需批准一次。
 - **最终报告**:每个问题的位置、原因、影响、来源、你的决定和结果,以及没有检查的部分。
 - **两种模式**:全量审查,以及 `--diff` 增量审查(本地 git 仓库,只看改动,并附上调用者和被调用者)。
 - **语言**:Python、C/C++、CUDA(CUDA 目前只做扫描)。
@@ -47,6 +47,8 @@ python install.py
 
 3. **自己**在 DSH 界面里输入 API key:Settings → Models。官方 DeepSeek 直接填 key;其他服务选 Add model provider → Custom model API。
    不要把 key 写进任何文件或提交到 git。
+
+可选:`python install.py --auto-verify on` 让编译检查和复扫不再每次询问(默认关闭;修改文件和运行测试仍然询问)。
 
 安装程序会在 `~/.dsh` 里放插件、扫描器和 Skill,并在当前配置里加一行插件条目(有备份)。它不读取也不写入 API key。
 
@@ -98,6 +100,15 @@ python demo\library\reset.py
 - **这只是在我们自己写的项目上运行一次的结果,不代表准确率。**
 - 为了保证演示公平,隐藏测试和答案没有放进仓库。所以图书馆项目的 `--diff` 模式和打分无法在克隆版本里运行。
 
+## 用户测试反馈与改进
+
+小组评审者的试用反馈(两条,样本很小):
+
+1. **批准请求太长、看不懂**(例:为编译 `report.c` 运行很长的 pwsh + `vcvars64.bat` 脚本)→ AI 必须先用简单的话说明;新增固定的 `code_verify`,自己找 gcc / clang / MSVC。
+2. **验证阶段要确认很多次** → 编译检查、测试、复扫合并成一次批准;可选的 `autoVerify`(默认关闭)。
+
+修改文件仍然逐个批准;`pytest` 会运行工作区代码,所以始终询问。**还没有用真实模型重新做用户测试,没有"次数减少多少"的数据。** 详见 [docs/test-cases.md](docs/test-cases.md)。
+
 ## 现状和局限
 
 - CUDA:只做了扫描,**没有编译和运行测试**(没有 nvcc)。
@@ -112,7 +123,7 @@ python demo\library\reset.py
 dsh-code-review/
   install.py, install.ps1, install.sh   安装程序
   plugin/      DSH 插件:审批拦截和 code_scan 工具
-  scanner/     scan.py 和 Semgrep 规则
+  scanner/     scan.py(扫描)、verify.py(编译检查、测试、复扫)和 Semgrep 规则
   skill/       /review-repair 的流程说明
   demo/        示例、测试、图书馆项目
 docs/          说明和测试用例

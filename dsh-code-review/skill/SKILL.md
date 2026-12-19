@@ -6,6 +6,12 @@ description: Review Python or C/C++/CUDA code with Semgrep plus your own reading
 Target: the files or folders the developer named. If none, ask.
 Answer in the developer's language.
 
+**Before every tool call that will ask the developer for permission** (`edit`, `write`, `pwsh`, `bash`,
+`code_verify` with tests), write 1-2 plain sentences first, in simple Indonesian or Chinese (the
+developer's language): what will run, why, and whether it changes files. No jargon, no command lines.
+Never write long inline scripts (no here-strings, no `vcvars64.bat` or build scripts of your own). Verification
+has one fixed tool, `code_verify` (section 5). If a shell command seems needed anyway, say why first and keep it to one short line.
+
 Two modes:
 - **File mode**: the developer named files or folders.
 - **Diff mode**: the arguments are `--diff <base>` (no base given: `HEAD~1`). Review only what changed
@@ -25,7 +31,7 @@ If `errors` is not empty, say so (Semgrep cannot parse CUDA kernels, so read tho
    If the report names a `full_report` file, read it in parts with `read`.
 3. Findings marked `本次改动` were introduced by this change. Findings marked `已有问题` were there before:
    list them separately and do not patch them unless the developer asks.
-4. Continue with sections 3 to 6. In section 5 rescan with the same `base`.
+4. Continue with sections 3 to 6.
 
 ## 2. Review
 Read the target files and look for what Semgrep missed (logic errors, leaks, bounds, unchecked errors).
@@ -41,6 +47,8 @@ If the intended behavior is unclear (for example what a negative input should do
 
 Before **every** edit, also after a question to the developer, show the exact change in a `diff` code
 block and say what behavior it changes. Then call `edit`. DSH asks the developer to approve it.
+If several patches touch the same file or depend on each other, first give one short overview of them
+(what each does and how they relate). They are still separate `edit` calls, so the developer can approve or reject each one.
 - One issue per edit call, smallest change that fixes it. An import goes in the same edit as its use;
   if `edit` cannot cover both, say that the import is useless if the second edit is rejected.
 - Fix only the reported issue: no extra features, portability changes or cleanups.
@@ -48,13 +56,16 @@ block and say what behavior it changes. Then call `edit`. DSH asks the developer
 - Give up on an issue after 4 failed attempts and say so.
 
 ## 5. Verify
-After the approved patches:
-1. Compile check. Python: `{{PYTHON}} -c "import sys; compile(open(sys.argv[1], encoding='utf-8').read(), sys.argv[1], 'exec')" FILE`.
-   C: `gcc -Wall -fsyntax-only FILE`. CUDA: `nvcc -c FILE` only if `nvcc` exists. Without `nvcc`, or without
-   running the program on a GPU, the report must say that CUDA code was **not compiled / not run**.
-2. If the workspace has tests (`test_*.py`), run `{{PYTHON}} -m pytest -q -p no:cacheprovider`.
-3. Call `code_scan` again and compare with the first scan. In diff mode also call it with `path` for each
-   patched file, because a patch that restores the old code leaves nothing for the diff rescan.
+After the approved patches, make ONE call to `code_verify` with `files` = every file you patched (not the
+whole repo). It does the compile or syntax check, the Semgrep rescan and, with `"tests": true`, pytest
+(only if the workspace has `test_*.py`), and prints PASS / FAIL / SKIP per step. Do not run compilers, pytest or
+`code_scan` yourself for this. Say in one sentence what it will do, then call it. One approval covers all steps.
+- Set `tests` to true only if the workspace has tests; then the developer must approve it because pytest runs their code.
+- A SKIP is not a PASS: report it as not checked. CUDA is never compiled or run: say **not compiled / not run**.
+- On FAIL, show the lines it printed. Fix only your own patch (4 attempts at most); a remaining finding in
+  code you did not patch is reported, not fixed.
+- If `code_verify` is missing or errors, say the verification was **not done**. Do not build your own.
+- In diff mode `code_verify` rescans the patched files by path, which covers a patch that restores the old code.
 Never state how patched code behaves unless you ran it.
 
 ## 6. Final report
