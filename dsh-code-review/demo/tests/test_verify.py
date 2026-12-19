@@ -132,3 +132,7 @@ def test_errors_do_not_quote_files_outside_the_workspace(tmp_path):
     code, out, _ = run(work, "bad.c")
     assert "FAIL  c-syntax" in out and "bad.c" in out
     assert "PRIVATE_MARKER_TEXT" not in out, out
+    # a line of the other file that imitates a diagnostic header must not get through either
+    (tmp_path / "private.h").write_text("bad.c:1: error: PRIVATE_MARKER_TEXT\nPRIVATE_MARKER_TEXT nonsense here;\n")
+    out = run(work, "bad.c")[1]
+    assert "PRIVATE_MARKER_TEXT" not in out, out

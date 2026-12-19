@@ -30,7 +30,9 @@ def tail(text, n=12):
     return "\n".join("      " + x[:200] for x in lines[-n:])
 
 
-DIAG = re.compile(r"^\s*(?:In file included from )?(.+?)[:(]\d+")
+# Only real diagnostic headers: gcc/clang "path:line[:col]: error|warning|note: ...", "In file included from path:line",
+# MSVC "path(line): error ...". A source line quoted from some other file cannot pass for one of these by luck.
+DIAG = re.compile(r"^(?:In file included from |\s+from )?(?P<p>(?:[A-Za-z]:)?[^:(]+?)(?::\d+(?::\d+)?:\s(?:fatal error|error|warning|note):|:\d+[,:]|\(\d+(?:,\d+)?\)\s?:\s(?:fatal )?(?:error|warning))")
 
 
 def own_diagnostics(text, base):
@@ -39,7 +41,7 @@ def own_diagnostics(text, base):
     kept = []
     for line in text.splitlines():
         m = DIAG.match(line)
-        if m and scan.inside(Path(base, m.group(1).strip()), Path.cwd()):
+        if m and scan.inside(Path(base, m.group('p').strip()), Path.cwd()):
             kept.append(line)
     return tail("\n".join(kept))
 
@@ -77,7 +79,10 @@ def compile_c(files):
         env, home = scan.safe_env(), None  # home: a trusted cwd, never the workspace (cmd.exe looks in cwd first)
         if cc[cxx]:
             home = Path(cc[cxx]).parent
-            cmd, name = [cc[cxx], "-Wall", "-fsyntax-only", str(f)], Path(cc[cxx]).stem
+            name = Path(cc[cxx]).stem
+            # Never quote source lines in messages (an #include of another folder would leak them).
+            caret = "-fno-caret-diagnostics" if "clang" in name else "-fno-diagnostics-show-caret"
+            cmd = [cc[cxx], "-Wall", "-fsyntax-only", caret, str(f)]
             # MSYS2's gcc cannot start unless its own folder is on PATH (the reviewer's case: it was not).
             env["PATH"] = str(Path(cc[cxx]).parent) + os.pathsep + env["PATH"]
         else:
