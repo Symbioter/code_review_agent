@@ -144,7 +144,7 @@ export function apply(ctx) {
     if (exec.name === 'code_verify') {
       const a = exec.arguments ?? {}
       if (a.tests !== true && autoVerify()) return decision
-      return { kind: 'ask', reason: visible(`Verifikasi / 验证: cek sintaks, ${a.tests === true ? 'JALANKAN TEST pytest (menjalankan kode di folder ini / 会运行工作区代码), ' : ''}scan ulang Semgrep. Tidak mengubah file / 不修改文件.\nFiles: ${JSON.stringify(a.files)}`) }
+      return { kind: 'ask', reason: visible(`验证:检查语法${a.tests === true ? '、运行测试(pytest,会执行工作区里的代码)' : ''}、重新用 Semgrep 扫描。不会修改文件。\n文件:${JSON.stringify(a.files)}`) }
     }
     return { kind: 'ask', reason: `"${exec.name}" needs approval:\n${preview(exec)}` }
   })

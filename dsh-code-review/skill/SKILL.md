@@ -4,11 +4,11 @@ description: Review Python or C/C++/CUDA code with Semgrep plus your own reading
 ---
 
 Target: the files or folders the developer named. If none, ask.
-Answer in the developer's language.
+Write everything the developer reads in Simplified Chinese (简体中文), whatever language the request or the code is in: explanations, the
+report and the sentences before permission requests. Keep code, file names, rule ids and tool names as they are.
 
 **Before every tool call that will ask the developer for permission** (`edit`, `write`, `pwsh`, `bash`,
-`code_verify` with tests), write 1-2 plain sentences first, in simple Indonesian or Chinese (the
-developer's language): what will run, why, and whether it changes files. No jargon, no command lines.
+`code_verify` with tests), write 1-2 plain sentences first, in simple Chinese: what will run, why, and whether it changes files. No jargon, no command lines.
 Never write long inline scripts (no here-strings, no `vcvars64.bat` or build scripts of your own). Verification
 has one fixed tool, `code_verify` (section 5). If a shell command seems needed anyway, say why first and keep it to one short line.
 
